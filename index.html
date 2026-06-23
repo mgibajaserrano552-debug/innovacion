@@ -1,0 +1,1758 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>EcoVinocanchón</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #f0fdf4; color: #1a1a1a;
+      overflow: hidden; height: 100vh; width: 100vw;
+    }
+    input, select, button { font-family: inherit; font-size: 16px; }
+    button {
+      cursor: pointer; border: none; border-radius: 10px; padding: 12px 24px;
+      font-weight: 600; transition: all 0.2s;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: #16a34a; color: #fff; width: 100%; }
+    .btn-primary:hover { background: #15803d; }
+    .btn-secondary { background: #e2e8f0; color: #334155; }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn-sm { padding: 8px 16px; font-size: 14px; }
+    .btn-gold { background: #f59e0b; color: #fff; }
+    .btn-gold:hover { background: #d97706; }
+    .screen { display: none; width: 100%; height: 100vh; }
+    .screen.active { display: flex; flex-direction: column; }
+    #auth-screen {
+      justify-content: center; align-items: center;
+      background: linear-gradient(135deg, #16a34a 0%, #15803d 50%, #166534 100%);
+      padding: 20px;
+    }
+    .auth-card {
+      background: #fff; border-radius: 24px; padding: 32px 24px;
+      width: 100%; max-width: 400px; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+    .auth-logo { text-align: center; margin-bottom: 24px; }
+    .auth-logo h1 { font-size: 24px; color: #16a34a; }
+    .auth-logo h1::before {
+      content: ''; display: inline-block; width: 28px; height: 28px;
+      background: #16a34a; border-radius: 50%; margin-right: 8px; vertical-align: middle;
+    }
+    .auth-logo p { color: #64748b; font-size: 14px; margin-top: 4px; }
+    .auth-tabs {
+      display: flex; background: #f1f5f9; border-radius: 10px;
+      padding: 4px; margin-bottom: 24px;
+    }
+    .auth-tab {
+      flex: 1; text-align: center; padding: 10px; border-radius: 8px;
+      font-weight: 600; color: #64748b; background: transparent; cursor: pointer;
+      transition: all 0.2s;
+    }
+    .auth-tab.active { background: #fff; color: #16a34a; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .auth-form { display: none; flex-direction: column; gap: 16px; }
+    .auth-form.active { display: flex; }
+    .auth-form label { font-weight: 500; font-size: 14px; color: #334155; }
+    .auth-form label span { color: #ef4444; }
+    .auth-form input, .auth-form select {
+      padding: 12px 16px; border: 2px solid #e2e8f0; border-radius: 10px;
+      outline: none; width: 100%;
+    }
+    .auth-form input:focus, .auth-form select:focus { border-color: #16a34a; }
+    .auth-form .error-msg { color: #ef4444; font-size: 13px; text-align: center; display: none; }
+    .auth-form .success-msg { color: #16a34a; font-size: 13px; text-align: center; display: none; }
+    .app-body {
+      display: flex; flex: 1; min-height: 0; flex-direction: column;
+    }
+    .right-panel {
+      display: flex; flex-direction: column; flex: 1; min-height: 0;
+    }
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; background: #16a34a; color: #fff; flex-shrink: 0; z-index: 1000;
+    }
+    .top-bar-left { display: flex; flex-direction: column; min-width: 0; }
+    .top-bar-name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-bar-role { font-size: 12px; opacity: 0.85; }
+    .top-bar-right { display: flex; align-items: center; gap: 12px; }
+    .top-bar-right button { background: rgba(255,255,255,0.2); color: #fff; padding: 6px 14px; font-size: 13px; border-radius: 8px; }
+    .top-bar-right button:hover { background: rgba(255,255,255,0.3); }
+    .map-wrapper { position: relative; flex: 0 0 40vh; min-height: 0; }
+    #map { width: 100%; height: 100%; }
+    .nearest-badge {
+      position: absolute; top: 36px; left: 10px; right: 10px;
+      background: rgba(0,0,0,0.75); color: #fff; padding: 8px 14px; border-radius: 10px;
+      font-size: 13px; z-index: 1000; text-align: center; backdrop-filter: blur(4px); pointer-events: none;
+    }
+    .nearest-badge strong { color: #fbbf24; }
+    .tacho-info { flex-shrink: 0; background: #fff; padding: 16px 20px; border-top: 1px solid #e2e8f0; display: none; }
+    .tacho-info.visible { display: block; }
+    .tacho-info h3 { font-size: 16px; margin-bottom: 4px; }
+    .tacho-info .tacho-sub { font-size: 13px; color: #64748b; margin-bottom: 12px; }
+    .tacho-info .progress-group { display: flex; flex-direction: column; gap: 8px; }
+    .progress-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    .progress-row .label { width: 80px; flex-shrink: 0; font-weight: 500; }
+    .progress-bar-bg { flex: 1; height: 16px; background: #f1f5f9; border-radius: 8px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; border-radius: 8px; transition: width 0.6s ease; }
+    .progress-row .value { width: 50px; text-align: right; font-weight: 500; font-size: 12px; color: #64748b; }
+    .progress-row.dist { margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9; font-size: 13px; color: #334155; }
+    .progress-row.dist span { font-weight: 600; color: #16a34a; }
+    .bottom-tabs { display: flex; background: #fff; border-top: 1px solid #e2e8f0; flex-shrink: 0; }
+    .bottom-tab {
+      flex: 1; text-align: center; padding: 12px 8px; font-size: 14px; font-weight: 500;
+      color: #94a3b8; background: transparent; border-radius: 0; position: relative; transition: all 0.2s;
+    }
+    .bottom-tab.active { color: #16a34a; }
+    .bottom-tab.active::after {
+      content: ''; position: absolute; bottom: 0; left: 20%; right: 20%;
+      height: 3px; background: #16a34a; border-radius: 3px 3px 0 0;
+    }
+    .tab-content { background: #fff; overflow-y: auto; flex: 1; min-height: 0; }
+    .tab-panel { display: none; padding: 20px; }
+    .tab-panel.active { display: block; }
+    .deposit-form { display: flex; flex-direction: column; gap: 16px; }
+    .deposit-form label { font-weight: 500; font-size: 14px; color: #334155; }
+    .deposit-form select, .deposit-form input {
+      padding: 12px 16px; border: 2px solid #e2e8f0; border-radius: 10px; outline: none; width: 100%;
+    }
+    .deposit-form select:focus, .deposit-form input:focus { border-color: #16a34a; }
+    .deposit-form .hint { font-size: 12px; color: #94a3b8; }
+    .deposit-form .no-tacho-msg { text-align: center; color: #94a3b8; font-size: 14px; padding: 20px; }
+    .wallet-header { text-align: center; padding: 20px 0; }
+    .wallet-amount { font-size: 36px; font-weight: 700; color: #16a34a; }
+    .wallet-amount.soles::before { content: 'S/ '; font-size: 24px; }
+    .wallet-label { font-size: 14px; color: #64748b; margin-top: 4px; }
+    .wallet-cupones { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+    .cupon-card {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px;
+    }
+    .cupon-info { display: flex; flex-direction: column; }
+    .cupon-valor { font-weight: 700; font-size: 18px; color: #16a34a; }
+    .cupon-costo { font-size: 13px; color: #64748b; }
+    .cupon-btn {
+      padding: 8px 18px; font-size: 13px; background: #16a34a; color: #fff; border-radius: 8px;
+    }
+    .cupon-btn:disabled { background: #d1d5db; color: #9ca3af; cursor: not-allowed; }
+    .cupon-btn:disabled:active { transform: none; }
+    .qr-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      display: none; align-items: center; justify-content: center; z-index: 9999; padding: 20px;
+    }
+    .qr-overlay.visible { display: flex; }
+    .qr-card { background: #fff; border-radius: 20px; padding: 28px; text-align: center; max-width: 320px; width: 100%; }
+    .qr-card h3 { margin-bottom: 16px; color: #16a34a; }
+    .qr-card #qrcode { display: inline-block; margin: 0 auto 16px; }
+    .qr-card .qr-info { font-size: 13px; color: #64748b; margin-bottom: 16px; }
+    .qr-card .btn-secondary { width: 100%; }
+    .retiro-section { text-align: center; margin-top: 16px; }
+
+    /* PROFILE TAB */
+    .profile-header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+    .profile-avatar {
+      width: 56px; height: 56px; border-radius: 50%; background: #16a34a; color: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; flex-shrink: 0;
+    }
+    .profile-data h2 { font-size: 18px; color: #1a1a1a; }
+    .profile-data p { font-size: 13px; color: #64748b; }
+    .profile-balance {
+      background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px;
+      padding: 14px; text-align: center; margin-bottom: 16px;
+    }
+    .profile-balance .amount { font-size: 28px; font-weight: 700; color: #16a34a; }
+    .profile-balance .label { font-size: 13px; color: #64748b; margin-top: 2px; }
+    .impact-box {
+      background: #fefce8; border: 1px solid #fde047; border-radius: 12px;
+      padding: 14px; text-align: center; margin-bottom: 16px;
+    }
+    .impact-amount { font-size: 24px; font-weight: 700; color: #a16207; }
+    .impact-label { font-size: 13px; color: #92400e; margin-top: 2px; }
+    .impact-sub { font-size: 12px; color: #a16207; margin-top: 4px; }
+    .profile-actions { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+    .profile-actions button { width: 100%; }
+    .historial-title { font-weight: 600; font-size: 15px; margin-bottom: 10px; color: #334155; }
+    .historial-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; }
+    .historial-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 12px; background: #f8fafc; border-radius: 8px; font-size: 13px;
+    }
+    .historial-item .h-left { display: flex; flex-direction: column; }
+    .historial-item .h-left span:first-child { font-weight: 500; color: #1a1a1a; }
+    .historial-item .h-left span:last-child { font-size: 11px; color: #94a3b8; }
+    .historial-item .h-right { font-weight: 600; color: #16a34a; }
+    .historial-empty { text-align: center; color: #94a3b8; font-size: 13px; padding: 20px; }
+
+    /* EDIT PROFILE MODAL */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      display: none; align-items: center; justify-content: center; z-index: 9998; padding: 20px;
+    }
+    .modal-overlay.visible { display: flex; }
+    .modal-card { background: #fff; border-radius: 20px; padding: 28px; max-width: 360px; width: 100%; }
+    .modal-card h3 { margin-bottom: 20px; color: #1a1a1a; font-size: 18px; }
+    .modal-card .field { margin-bottom: 14px; }
+    .modal-card .field label { display: block; font-weight: 500; font-size: 13px; color: #334155; margin-bottom: 4px; }
+    .modal-card .field input {
+      width: 100%; padding: 10px 14px; border: 2px solid #e2e8f0; border-radius: 8px; outline: none;
+    }
+    .modal-card .field input:focus { border-color: #16a34a; }
+    .modal-card .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+    .modal-card .modal-actions button { flex: 1; }
+
+    #loading-modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+      display: none; align-items: center; justify-content: center; z-index: 9999;
+      padding: 20px; backdrop-filter: blur(4px);
+    }
+    #loading-modal.visible { display: flex; }
+    .loading-card { background: #fff; border-radius: 20px; padding: 40px 32px; text-align: center; max-width: 320px; width: 100%; }
+    .spinner {
+      width: 48px; height: 48px; border: 5px solid #e2e8f0; border-top-color: #16a34a;
+      border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-card p { font-size: 15px; color: #334155; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+    .toast {
+      position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+      background: #1a1a1a; color: #fff; padding: 12px 24px; border-radius: 12px;
+      font-size: 14px; z-index: 10000; display: none; box-shadow: 0 4px 20px rgba(0,0,0,0.3); max-width: 90%; text-align: center;
+    }
+    .toast.visible { display: block; animation: toastIn 0.3s ease; }
+    .toast.success { background: #16a34a; }
+    .toast.success::before {
+      content: ''; display: inline-block; width: 12px; height: 12px;
+      background: #fff; border-radius: 50%; margin-right: 6px; vertical-align: middle;
+    }
+    .toast.error { background: #ef4444; }
+    .progress-row.dist::before { content: ''; display: inline-block; width: 8px; height: 8px; background: #16a34a; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+    .leaflet-popup-content-wrapper { border-radius: 12px; }
+    .leaflet-popup-content { margin: 10px 14px; font-size: 13px; }
+    .popup-content { min-width: 180px; }
+    .popup-content h4 { margin-bottom: 6px; color: #16a34a; }
+    .popup-content .popup-row { display: flex; justify-content: space-between; padding: 2px 0; }
+    /* LOGROS SECTION */
+    .logros-section { margin: 16px 0; padding: 12px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; }
+    .logros-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .logros-header h3 { font-size: 15px; color: #1a1a1a; }
+    .logros-header span { font-size: 13px; color: #64748b; }
+    .logros-grid { display: flex; flex-direction: column; gap: 6px; }
+    .logro-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+    .logro-item.desbloqueado { background: #f0fdf4; color: #15803d; }
+    .logro-item.bloqueado { background: #f1f5f9; color: #94a3b8; }
+    .logro-dot { width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0; }
+    .logro-item.desbloqueado .logro-dot { background: #16a34a; }
+    .logro-item.bloqueado .logro-dot { background: #cbd5e1; }
+    .logro-item .logro-check { margin-left: auto; font-size: 14px; }
+    .logro-item.bloqueado .logro-check { opacity: 0.3; }
+
+    /* RANKING MODAL */
+    .ranking-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+      display: none; align-items: center; justify-content: center; z-index: 9999; padding: 20px;
+    }
+    .ranking-overlay.visible { display: flex; }
+    .ranking-card { background: #fff; border-radius: 20px; padding: 24px; max-width: 380px; width: 100%; max-height: 80vh; overflow-y: auto; }
+    .ranking-card h3 { font-size: 18px; color: #1a1a1a; margin-bottom: 16px; text-align: center; }
+    .ranking-card h3::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #16a34a; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+    .ranking-table { width: 100%; border-collapse: collapse; }
+    .ranking-table th { text-align: left; font-size: 12px; color: #64748b; padding: 8px 6px; border-bottom: 2px solid #e2e8f0; }
+    .ranking-table td { padding: 10px 6px; font-size: 14px; border-bottom: 1px solid #f1f5f9; }
+    .ranking-table tr.is-me td { font-weight: 700; color: #16a34a; }
+    .ranking-pos { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; background: #f1f5f9; color: #334155; }
+    .ranking-pos.top1 { background: #fef3c7; color: #b45309; }
+    .ranking-pos.top2 { background: #f1f5f9; color: #475569; }
+    .ranking-pos.top3 { background: #fed7aa; color: #9a3412; }
+    .ranking-empty { text-align: center; color: #94a3b8; padding: 24px; font-size: 14px; }
+
+    /* ACHIEVEMENT MODAL (celebration) */
+    .achievement-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      display: none; align-items: center; justify-content: center; z-index: 10001;
+      padding: 20px; backdrop-filter: blur(4px);
+    }
+    .achievement-overlay.visible { display: flex; }
+    .achievement-card {
+      background: #fff; border-radius: 24px; padding: 40px 32px 28px; text-align: center;
+      max-width: 320px; width: 100%; animation: achievementIn 0.5s ease;
+    }
+    @keyframes achievementIn {
+      from { opacity: 0; transform: scale(0.5); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .achievement-icon { width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); margin: 0 auto 16px; display: flex; align-items: center; justify-content: center; animation: achievementPulse 1s ease infinite; }
+    .achievement-icon::after { content: ''; width: 28px; height: 28px; border-radius: 50%; background: #fff; }
+    @keyframes achievementPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+    .achievement-card h3 { font-size: 20px; color: #1a1a1a; margin-bottom: 4px; }
+    .achievement-card .ach-sub { font-size: 14px; color: #64748b; margin-bottom: 4px; }
+    .achievement-card .ach-desc { font-size: 13px; color: #16a34a; margin-bottom: 20px; }
+    .achievement-card .btn-primary { max-width: 200px; margin: 0 auto; }
+
+    /* TIP BAR (marquee) */
+    .tip-bar {
+      position: absolute; top: 0; left: 0; right: 0;
+      background: rgba(0,0,0,0.65); color: #fff;
+      overflow: hidden; white-space: nowrap; z-index: 1001;
+      height: 28px; line-height: 28px; font-size: 12px; backdrop-filter: blur(2px);
+    }
+    .tip-track { display: inline-block; padding-left: 100%; animation: marquee 25s linear infinite; }
+    @keyframes marquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+    /* LANG BUTTON */
+    .lang-btn {
+      background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 8px; padding: 4px 10px; font-size: 11px; cursor: pointer;
+      transition: all 0.2s;
+    }
+    .lang-btn:hover { background: rgba(255,255,255,0.25); }
+    .auth-lang { text-align: right; margin-top: -12px; margin-bottom: 8px; }
+    .auth-lang .lang-btn { background: rgba(255,255,255,0.8); color: #16a34a; border-color: #16a34a; font-weight: 600; }
+    .auth-lang .lang-btn:hover { background: #16a34a; color: #fff; }
+
+    @media (min-width: 768px) {
+      .app-body { flex-direction: row; }
+      .map-wrapper { flex: 1; height: calc(100vh - 48px); }
+      .right-panel { width: 380px; flex: none; }
+      .tab-content { flex: 1; min-height: 0; overflow-y: auto; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="auth-screen" class="screen active">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <h1>EcoVinocanchón</h1>
+        <p data-lang="app.subtitle">Mercado de Vinocanchón — Cusco</p>
+      </div>
+      <div class="auth-lang">
+        <button class="lang-btn" id="auth-lang-btn" data-lang="btn.lang">Qhichwa</button>
+      </div>
+      <div class="auth-tabs">
+        <div class="auth-tab active" data-tab="login" data-lang="auth.login">Iniciar Sesión</div>
+        <div class="auth-tab" data-tab="register" data-lang="auth.register">Registrarse</div>
+      </div>
+      <div class="auth-form active" id="form-login">
+        <div><label data-lang="email.label">Correo electrónico <span>*</span></label><input type="email" id="login-email" placeholder="correo@ejemplo.com" autocomplete="email"></div>
+        <div><label data-lang="password.label">Contraseña <span>*</span></label><input type="password" id="login-password" placeholder="••••••" autocomplete="current-password"></div>
+        <div class="error-msg" id="login-error"></div>
+        <button class="btn-primary" id="login-btn" data-lang="login.btn">Iniciar Sesión</button>
+      </div>
+      <div class="auth-form" id="form-register">
+        <div><label data-lang="email.label">Correo electrónico <span>*</span></label><input type="email" id="reg-email" placeholder="correo@ejemplo.com" autocomplete="email"></div>
+        <div><label data-lang="password.label">Contraseña <span>*</span></label><input type="password" id="reg-password" placeholder="Mín. 6 caracteres" autocomplete="new-password"></div>
+        <div><label data-lang="name.label">Nombre Completo <span>*</span></label><input type="text" id="reg-nombre" placeholder="Nombre del usuario"></div>
+        <div><label data-lang="rol.label">Rol <span>*</span></label>
+          <select id="reg-rol">
+            <option value="" data-lang="rol.select">Selecciona un rol</option>
+            <option value="Cliente del Mercado" data-lang="rol.client">Cliente del Mercado</option>
+            <option value="Vendedor del Mercado" data-lang="rol.vendor">Vendedor del Mercado</option>
+          </select>
+        </div>
+        <div class="error-msg" id="reg-error"></div>
+        <div class="success-msg" id="reg-success" data-lang="register.success">¡Registro exitoso! Ahora inicia sesión.</div>
+        <button class="btn-primary" id="reg-btn" data-lang="register.btn">Crear Cuenta</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="app-screen" class="screen">
+    <div class="top-bar">
+      <div class="top-bar-left">
+        <span class="top-bar-name" id="user-name">Usuario</span>
+        <span class="top-bar-role" id="user-role">Rol</span>
+      </div>
+      <div class="top-bar-right">
+        <button class="lang-btn" id="app-lang-btn" data-lang="btn.lang">Qhichwa</button>
+        <button id="btn-logout" data-lang="btn.logout">Salir</button>
+      </div>
+    </div>
+    <div class="app-body">
+    <div class="map-wrapper">
+      <div id="map"></div>
+      <div class="nearest-badge" id="nearest-badge" style="display:none;">
+        <strong id="nearest-name">—</strong><span id="nearest-sep"> — a </span><span id="nearest-dist">—</span><span id="nearest-unit"> m</span>
+      </div>
+      <div class="tip-bar" id="tip-bar">
+        <div class="tip-track" id="tip-track"></div>
+      </div>
+    </div>
+    <div class="right-panel">
+    <div class="tacho-info" id="tacho-info">
+      <h3 id="tacho-name">Tacho</h3>
+      <div class="tacho-sub" id="tacho-sub"></div>
+      <div class="progress-group">
+        <div class="progress-row">
+          <span class="label">Orgánico</span>
+          <div class="progress-bar-bg"><div class="progress-bar-fill" id="bar-organico" style="width:0%;background:#4caf50;"></div></div>
+          <span class="value" id="val-organico">0L</span>
+        </div>
+        <div class="progress-row">
+          <span class="label">Plástico</span>
+          <div class="progress-bar-bg"><div class="progress-bar-fill" id="bar-plastico" style="width:0%;background:#ff9800;"></div></div>
+          <span class="value" id="val-plastico">0L</span>
+        </div>
+        <div class="progress-row">
+          <span class="label">Cartón</span>
+          <div class="progress-bar-bg"><div class="progress-bar-fill" id="bar-carton" style="width:0%;background:#b58a57;"></div></div>
+          <span class="value" id="val-carton">0L</span>
+        </div>
+        <div class="progress-row dist" id="dist-row" style="display:none;">
+          A <span id="tacho-dist">0</span> m de ti
+        </div>
+      </div>
+    </div>
+    <div class="bottom-tabs">
+      <button class="bottom-tab active" data-tab="deposit" data-lang="tab.deposit">Depositar</button>
+      <button class="bottom-tab" data-tab="wallet" data-lang="tab.wallet">Premios</button>
+      <button class="bottom-tab" data-tab="profile" data-lang="tab.profile">Mi Perfil</button>
+    </div>
+    <div class="tab-content">
+      <div class="tab-panel active" id="panel-deposit">
+        <div class="deposit-form" id="deposit-form">
+          <div id="no-tacho-msg" class="no-tacho-msg" data-lang="no.tacho">Selecciona un tacho en el mapa para empezar</div>
+          <div id="deposit-fields" style="display:none;">
+            <div><label data-lang="deposit.type">Tipo de residuo <span>*</span></label>
+              <select id="deposit-tipo">
+                <option value="" data-lang="deposit.select">Selecciona</option>
+                <option value="Orgánico" data-lang="deposit.organico">Orgánico</option>
+                <option value="Plástico" data-lang="deposit.plastico">Plástico</option>
+                <option value="Cartón" data-lang="deposit.carton">Cartón</option>
+              </select>
+            </div>
+            <div><label data-lang="deposit.weight">Peso (kg) <span>*</span></label>
+              <input type="number" id="deposit-peso" placeholder="Ej: 2.5" min="0.1" step="0.1">
+              <div class="hint" data-lang="deposit.hint">Simula el peso de tu reciclaje</div>
+            </div>
+            <button class="btn-primary" id="btn-depositar" data-lang="deposit.btn">Confirmar Depósito</button>
+          </div>
+        </div>
+      </div>
+      <div class="tab-panel" id="panel-wallet"></div>
+      <div class="tab-panel" id="panel-profile"></div>
+    </div>
+    </div>
+    </div>
+  </div>
+
+  <div id="loading-modal">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <p id="loading-msg">Sincronizando con la báscula del contenedor...</p>
+    </div>
+  </div>
+
+  <div class="qr-overlay" id="qr-overlay">
+    <div class="qr-card">
+      <h3 data-lang="qr.title">Cupón Canjeado</h3>
+      <div id="qrcode"></div>
+      <div class="qr-info" id="qr-info" data-lang="qr.info">Escanea este código en el mercado</div>
+      <button class="btn-secondary" id="qr-close" data-lang="modal.close">Cerrar</button>
+    </div>
+  </div>
+
+  <div class="achievement-overlay" id="achievement-overlay">
+    <div class="achievement-card">
+      <div class="achievement-icon"></div>
+      <h3 id="ach-title" data-lang="achievement.title">Nuevo Logro</h3>
+      <div class="ach-sub" id="ach-sub"></div>
+      <div class="ach-desc" id="ach-desc"></div>
+      <button class="btn-primary" id="ach-continue" data-lang="achievement.btn">Continuar</button>
+    </div>
+  </div>
+
+  <div class="ranking-overlay" id="ranking-overlay">
+    <div class="ranking-card">
+      <h3 data-lang="ranking.title">Ranking Semanal</h3>
+      <div id="ranking-body"><div class="ranking-empty" data-lang="ranking.empty">Cargando...</div></div>
+      <button class="btn-secondary" id="ranking-close" style="margin-top:16px;width:100%;" data-lang="modal.close">Cerrar</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- ===== EDIT PROFILE MODAL ===== -->
+  <div class="modal-overlay" id="edit-modal">
+    <div class="modal-card">
+      <h3 data-lang="modal.edit.title">✏️ Editar Perfil</h3>
+      <div class="field">
+        <label data-lang="modal.edit.name">Nombre Completo</label>
+        <input type="text" id="edit-nombre">
+      </div>
+      <div class="field">
+        <label data-lang="modal.edit.email">Correo Electrónico</label>
+        <input type="email" id="edit-email">
+      </div>
+      <div class="field">
+        <label data-lang="modal.edit.password">Nueva Contraseña <span style="color:#94a3b8;font-weight:400;">(dejar vacío si no cambia)</span></label>
+        <input type="password" id="edit-password" placeholder="••••••">
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="edit-cancel" data-lang="modal.cancel">Cancelar</button>
+        <button class="btn-primary" id="edit-save" data-lang="modal.save">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+
+  <script>
+    /* ============================================================
+       CONFIG
+       ============================================================ */
+    const SUPABASE_URL = 'https://krrvnztdbsefevaszbne.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_gAYZ9ELgtwFwI9o2T-vnWA_S09ysTBC';
+    const REST_URL = SUPABASE_URL + '/rest/v1';
+
+    const MARKET_LAT = -13.543883;
+    const MARKET_LNG = -71.888541;
+    const MAX_VOLUME = 100;
+
+    /* ============================================================
+       STATE
+       ============================================================ */
+    let currentUser = null;
+    let selectedTacho = null;
+    let map = null;
+    let mapMarkers = [];
+    let userLocationMarker = null;
+    let userLatLng = null;
+    let tachosData = [];
+
+    /* ============================================================
+       FETCH HELPERS
+       ============================================================ */
+    function apiHeaders(extra) {
+      const h = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
+      if (extra) Object.assign(h, extra);
+      return h;
+    }
+
+    async function apiGet(table, query) {
+      const qs = query ? '?' + query : '';
+      const res = await fetch(REST_URL + '/' + table + qs, { headers: apiHeaders() });
+      if (res.status === 204) return [];
+      const body = await res.json();
+      if (!res.ok) throw { status: res.status, message: body.message || 'Error en GET', details: body };
+      return body;
+    }
+
+    async function apiPost(table, data) {
+      const res = await fetch(REST_URL + '/' + table, {
+        method: 'POST',
+        headers: apiHeaders({ 'Prefer': 'return=representation' }),
+        body: JSON.stringify(data)
+      });
+      const body = await res.json();
+      if (!res.ok) throw { status: res.status, message: body.message || 'Error en POST', details: body };
+      return Array.isArray(body) ? body[0] : body;
+    }
+
+    async function apiPatch(table, data, filterCol, filterVal) {
+      const qs = filterCol + '=eq.' + encodeURIComponent(String(filterVal));
+      const res = await fetch(REST_URL + '/' + table + '?' + qs, {
+        method: 'PATCH',
+        headers: apiHeaders({ 'Prefer': 'return=representation' }),
+        body: JSON.stringify(data)
+      });
+      if (res.status === 204) return null;
+      const body = await res.json();
+      if (!res.ok) throw { status: res.status, message: body.message || 'Error en PATCH', details: body };
+      return Array.isArray(body) ? body[0] : body;
+    }
+
+    /* ============================================================
+       DJB2 HASH
+       ============================================================ */
+    function djb2(str) {
+      let hash = 5381;
+      for (let i = 0; i < str.length; i++) {
+        hash = ((hash << 5) + hash) + str.charCodeAt(i);
+        hash = hash & 0xFFFFFFFF;
+      }
+      return 'h' + (hash >>> 0).toString(16);
+    }
+
+    /* ============================================================
+       I18N / LANG
+       ============================================================ */
+    const LANG = {
+      es: {
+        'app.subtitle': 'Mercado de Vinocanchón — Cusco',
+        'auth.login': 'Iniciar Sesión',
+        'auth.register': 'Registrarse',
+        'login.btn': 'Iniciar Sesión',
+        'register.btn': 'Crear Cuenta',
+        'email.label': 'Correo electrónico',
+        'password.label': 'Contraseña',
+        'password.min': 'Mín. 6 caracteres',
+        'name.label': 'Nombre Completo',
+        'rol.label': 'Rol',
+        'rol.select': 'Selecciona un rol',
+        'rol.client': 'Cliente del Mercado',
+        'rol.vendor': 'Vendedor del Mercado',
+        'register.success': '¡Registro exitoso! Ahora inicia sesión.',
+        'register.error.required': 'Todos los campos son obligatorios.',
+        'register.error.password': 'La contraseña debe tener al menos 6 caracteres.',
+        'register.error.email': 'Correo electrónico no válido.',
+        'register.error.duplicate': 'Este correo ya está registrado.',
+        'register.error.generic': 'Error al registrarse. Intenta de nuevo.',
+        'login.error.required': 'Ingresa correo y contraseña.',
+        'login.error.invalid': 'Credenciales inválidas.',
+        'login.error.connection': 'Error de conexión.',
+        'btn.logout': 'Salir',
+        'btn.lang': 'Qhichwa',
+        'tab.deposit': 'Depositar',
+        'tab.wallet': 'Premios',
+        'tab.profile': 'Mi Perfil',
+        'no.tacho': 'Selecciona un tacho en el mapa para empezar',
+        'deposit.type': 'Tipo de residuo',
+        'deposit.select': 'Selecciona',
+        'deposit.organico': 'Orgánico',
+        'deposit.plastico': 'Plástico',
+        'deposit.carton': 'Cartón',
+        'deposit.weight': 'Peso (kg)',
+        'deposit.hint': 'Simula el peso de tu reciclaje',
+        'deposit.btn': 'Confirmar Depósito',
+        'wallet.points': 'Puntos Disponibles',
+        'wallet.balance': 'Saldo Acumulado para Yape',
+        'wallet.withdraw': 'Retirar a mi Yape',
+        'profile.points': 'Puntos Acumulados',
+        'profile.balance': 'Saldo para Yape (S/)',
+        'profile.edit': 'Editar Perfil',
+        'profile.share': 'Compartir App',
+        'profile.ranking': 'Ver Ranking Semanal',
+        'profile.history': 'Historial de Depósitos',
+        'profile.history.empty': 'Aún no has realizado depósitos',
+        'profile.history.error': 'Error al cargar historial',
+        'impact.label': 'Evitados en total',
+        'impact.sub': 'Equivalente a {0} km en auto',
+        'logros.title': 'Logros',
+        'logros.loading': 'Cargando...',
+        'logros.check.ok': 'OK',
+        'logros.check.no': '--',
+        'achievement.title': 'Nuevo Logro',
+        'achievement.btn': 'Continuar',
+        'ranking.title': 'Ranking Semanal',
+        'ranking.empty': 'Aún no hay datos esta semana',
+        'ranking.error': 'Error al cargar ranking',
+        'ranking.col.pos': '#',
+        'ranking.col.name': 'Nombre',
+        'ranking.col.kg': 'Kg',
+        'ranking.me': 'Usuario',
+        'modal.close': 'Cerrar',
+        'loading.phase1': 'Sincronizando con la báscula del contenedor...',
+        'loading.phase2': 'Analizando pureza del residuo...',
+        'loading.phase3': 'Clasificando y validando peso final...',
+        'modal.cancel': 'Cancelar',
+        'modal.save': 'Guardar',
+        'modal.edit.title': 'Editar Perfil',
+        'modal.edit.name': 'Nombre Completo',
+        'modal.edit.email': 'Correo Electrónico',
+        'modal.edit.password': 'Nueva Contraseña (dejar vacío si no cambia)',
+        'qr.title': 'Cupón Canjeado',
+        'qr.info': 'Escanea este código en el mercado',
+        'nearest.text': ' — a {0} m',
+        'nearest.unit': ' m',
+        'toast.deposit': 'Depósito confirmado — Ganaste {0} | Evitaste {1} kg CO₂',
+        'toast.retiro': 'Retiro exitoso — S/ {0} enviado a tu Yape',
+        'toast.points.insufficient': 'No tienes suficientes puntos',
+        'toast.edit.success': 'Perfil actualizado correctamente',
+        'toast.edit.required': 'Nombre y correo son obligatorios',
+        'toast.edit.duplicate': 'Ese correo ya está en uso',
+        'toast.edit.error': 'Error al guardar cambios',
+        'toast.share.clipboard': 'Enlace copiado al portapapeles',
+        'toast.share.fallback': 'Comparte esta app con tus amigos!',
+        'toast.no.tacho': 'Selecciona un tacho en el mapa primero',
+        'toast.no.type': 'Selecciona el tipo de residuo',
+        'toast.no.weight': 'Ingresa un peso válido',
+        'toast.deposit.error': 'Error al procesar el depósito',
+        'toast.retiro.error': 'Error al procesar el retiro',
+        'toast.canjear.error': 'Error al canjear el cupón',
+        'toast.tachos.error': 'Error al cargar tachos',
+        'share.text': 'EcoVinocanchón — Recicla y gana puntos en el Mercado de Vinocanchón, Cusco.',
+      },
+      qu: {
+        'app.subtitle': 'Vinocanchón Qhatu — Qusqu',
+        'auth.login': 'Yaykuy',
+        'auth.register': 'Qillqakuy',
+        'login.btn': 'Yaykuy',
+        'register.btn': 'Kamariy Cuenta',
+        'email.label': 'E-chaski',
+        'password.label': 'Pakasqa Simi',
+        'password.min': 'Aswan pisi 6 qillqa',
+        'name.label': 'Hunt\'a Suti',
+        'rol.label': 'Kamachiy',
+        'rol.select': 'Akllay huk kamachiyta',
+        'rol.client': 'Qhatu Rantiq',
+        'rol.vendor': 'Qhatu Qhatuq',
+        'register.success': '¡Allin qillqakuy! Kunan yaykuy.',
+        'register.error.required': 'Tukuy campokuna hunt\'a kachun.',
+        'register.error.password': 'Pakasqa simi aswan pisi 6 qillqa kanan.',
+        'register.error.email': 'E-chaski manam allinchu.',
+        'register.error.duplicate': 'Kay e-chaski ya qillqakun.',
+        'register.error.generic': 'Manam atikunchu qillqakuyta. Hukmanta ruway.',
+        'login.error.required': 'E-chaski chunay pakasqa simita qillqay.',
+        'login.error.invalid': 'Manam allinchu chay yaykuy.',
+        'login.error.connection': 'Manam atikunchu t\'inkiyta.',
+        'btn.logout': 'Lluqsiy',
+        'btn.lang': 'Castellano',
+        'tab.deposit': 'Churay',
+        'tab.wallet': 'Símiy',
+        'tab.profile': 'Ñoqamanta',
+        'no.tacho': 'Akllay huk tachota mapapi gallariypaq',
+        'deposit.type': 'Puchu laya',
+        'deposit.select': 'Akllay',
+        'deposit.organico': 'Kawsay puchu',
+        'deposit.plastico': 'Plásticu',
+        'deposit.carton': 'Cartón',
+        'deposit.weight': 'Llasaq (kg)',
+        'deposit.hint': 'Yuyaychay reciclajeykipa llasanta',
+        'deposit.btn': 'Hun\'achay Churayta',
+        'wallet.points': 'Puntokuna',
+        'wallet.balance': 'Yapepaq Qellqasqa',
+        'wallet.withdraw': 'Yapeyman Apachiy',
+        'profile.points': 'Huñusqa Puntokuna',
+        'profile.balance': 'Yapepaq Qellqasqa (S/)',
+        'profile.edit': 'Allichay Perfilta',
+        'profile.share': 'Rakiy Appta',
+        'profile.ranking': 'Qhaway Rankingta',
+        'profile.history': 'Churay Wata Willay',
+        'profile.history.empty': 'Manaraq churarqankichu',
+        'profile.history.error': 'Manam atikunchu willayta ñawinchay',
+        'impact.label': 'Huñusqa CO₂',
+        'impact.sub': 'Paqarichisqa {0} km autopi hinam',
+        'logros.title': 'Atipanakuna',
+        'logros.loading': 'Ñawinchar...',
+        'logros.check.ok': 'ARÍ',
+        'logros.check.no': '--',
+        'achievement.title': 'Musuq Atipay',
+        'achievement.btn': 'Hun\'achay',
+        'ranking.title': 'Semanal Ranking',
+        'ranking.empty': 'Manaraq willay kanchu kay semanapi',
+        'ranking.error': 'Manam atikunchu rankingta ñawinchay',
+        'ranking.col.pos': '#',
+        'ranking.col.name': 'Suti',
+        'ranking.col.kg': 'Kg',
+        'ranking.me': 'Rantiq',
+        'modal.close': 'Wisq\'ay',
+        'loading.phase1': 'T\'inkichka basculawan contenedorpa...',
+        'loading.phase2': 'Qhawachka puchupa ch\'uwanta...',
+        'loading.phase3': 'Clasificachka chunachka llasanta...',
+        'modal.cancel': 'Amullay',
+        'modal.save': 'Wa\'aychay',
+        'modal.edit.title': 'Perfilta Allichay',
+        'modal.edit.name': 'Hunt\'a Suti',
+        'modal.edit.email': 'E-chaski',
+        'modal.edit.password': 'Musuq Pakasqa Simi',
+        'qr.title': 'Cupón Qellqasqa',
+        'qr.info': 'Ñawinchay kay código qhatupi',
+        'nearest.text': ' — kaymanta {0} m',
+        'nearest.unit': ' m',
+        'toast.deposit': 'Churay hun\'achasqa — Gananki {0} | Ahorranki {1} kg CO₂',
+        'toast.retiro': 'Apachiy hun\'achasqa — S/ {0} Yapeyman kachasqa',
+        'toast.points.insufficient': 'Manam puntokuna hunt\'anchu',
+        'toast.edit.success': 'Perfil allichasqa',
+        'toast.edit.required': 'Suti chunay e-chaski hunt\'a kachun',
+        'toast.edit.duplicate': 'Chay e-chaski ya llamk\'achkan',
+        'toast.edit.error': 'Manam atikunchu wa\'aychayta',
+        'toast.share.clipboard': 'Enlace copiasqa portapapelesman',
+        'toast.share.fallback': '¡Kay appta rak\'iy amigokunawan!',
+        'toast.no.tacho': 'Akllay huk tachota mapapi',
+        'toast.no.type': 'Akllay puchu layata',
+        'toast.no.weight': 'Qillqay hun\'a llasata',
+        'toast.deposit.error': 'Manam atikunchu churayta ruway',
+        'toast.retiro.error': 'Manam atikunchu apachiyta',
+        'toast.canjear.error': 'Manam atikunchu cuponta qellqay',
+        'toast.tachos.error': 'Manam atikunchu tachosta ñawinchay',
+        'share.text': 'EcoVinocanchón — Reciclay chunay puntokunata atipay Vinocanchón Qhatupi, Qusqu.',
+      }
+    };
+    const TIPS = {
+      es: [
+        'Orgánico: cáscaras de fruta, restos de comida, flores marchitas',
+        'Plástico: botellas PET limpias, bolsas, envases de yogurt',
+        'Cartón: cajas de cereal, papel periódico, revistas',
+        'No mezcles residuos: separa bien cada tipo',
+        'Un kilo de cartón reciclado ahorra 0.85 kg de CO₂',
+        'El plástico puede tardar 450 años en degradarse',
+        'Aplasta las botellas: ocupan menos espacio',
+        'Las latas de aluminio son 100% reciclables',
+        'El vidrio se recicla infinitamente sin perder calidad',
+        'Lava los envases antes de reciclarlos',
+        'El papel reciclado ahorra 70% de energía',
+        'Orgánico se convierte en abono para plantas',
+        'No recicles servilletas usadas o papel sucio',
+        'Separa las tapas de plástico de las botellas',
+        'El reciclaje reduce la contaminación del aire',
+        'Reciclar un kilo de plástico ahorra 2 litros de agua',
+        'Los residuos electrónicos no van en estos tachos',
+        'Si tienes dudas, consulta con el personal del mercado',
+        'Cada vez que reciclas, ayudas al medio ambiente',
+        'Comparte esta app con más recicladores',
+        'Los tachos se vacían cada 24 horas',
+        'Puedes depositar máximo 10 kg por vez',
+        'El mercado premia tu compromiso con puntos',
+        'Recicla más, gana más puntos y canjea premios',
+        'Vinocanchón: primer mercado sostenible del Cusco',
+        'El cartón corrugado se recicla fácilmente',
+        'Botellas PET: el plástico más reciclado del mundo',
+        'Reduce, Reusa, Recicla: las 3R ecológicas',
+        'Cada kilo cuenta para tu ranking semanal',
+        'Los vendedores también ganan con tu reciclaje',
+        'Juntos hacemos un mercado más limpio y verde',
+      ],
+      qu: [
+        'Orgánicu: mallqi qarpay, mikuy qallpa, t\'ika ch\'aki',
+        'Plásticu: botellas PET mayllasqa, bolsas, envases yogurt',
+        'Cartón: cajas cereal, papil periodico, revistas',
+        'Ama puchukunata t\'aqwiychu: sapa layata rak\'iy',
+        'Huk kilo cartón reciclado ahorran 0.85 kg CO₂',
+        'Plásticu 450 wata pachakunapi ismukun',
+        'Botellasta llachpay: pisillata hunt\'an',
+        'Latas aluminio 100% reciclable kan',
+        'Q\'ispillu mana imaymana recursionwan',
+        'Envases mayllay reciclajepaq',
+        'Papil reciclado 70% energía ahorran',
+        'Orgánicu abonoman tukukun',
+        'Ama servilletas qhellata reciclappaqchu',
+        'Tapa plásticu botellamanta t\'aqay',
+        'Reciclaje q\'uñi pachamanta hark\'an',
+        'Huk kilo plásticu reciclaspa 2 litro agua ahorranki',
+        'Electrónicu puchukuna mana kay tachosmanchu',
+        'Iskayrayku kaqtin, tapuy qhatu yanapakumanta',
+        'Sapa reciclaspayki, pachamamata yanapanki',
+        'Kay appta rak\'iy aswan recicladoreswan',
+        'Tachos 24 hora sapa p\'unchay q\'ichusqa',
+        'Atinkillataq 10 kg churayta sapa kutilla',
+        'Qhatu puntukunawan premiayki compromisoykita',
+        'Ashwan reciclay, ashwan puntokuna atipaykuna',
+        'Vinocanchón: Qusqupa primer qhatu sostenible',
+        'Cartón corrugado facilta reciclakuwan',
+        'PET botellas: pachapi aswan reciclado plásticu',
+        'Uch\'uyay, Kutichiy, Reciclay: 3R ecológico',
+        'Sapa kilo yupachkan ranking semanalniykiman',
+        'Vendedorespas yanapachkanku reciclajeykiwan',
+        'Huñusqa ruwasun qhatu mas limpiuta',
+      ]
+    };
+    let currentLang = localStorage.getItem('ecolang') || 'es';
+    function t(key, ...args) {
+      const s = (LANG[currentLang] && LANG[currentLang][key]) || (LANG.es[key]);
+      if (s === undefined) return key;
+      return args.reduce((str, arg) => str.replace('{0}', String(arg)), s);
+    }
+    function applyStaticLang() {
+      document.querySelectorAll('[data-lang]').forEach(el => {
+        const key = el.dataset.lang;
+        if (key === 'btn.lang') return;
+        const v = t(key);
+        if (el.tagName === 'OPTION') { el.textContent = v; return; }
+        el.textContent = v;
+      });
+    }
+    function toggleLang() {
+      currentLang = currentLang === 'es' ? 'qu' : 'es';
+      localStorage.setItem('ecolang', currentLang);
+      const btns = document.querySelectorAll('.lang-btn');
+      btns.forEach(b => b.textContent = t('btn.lang'));
+      applyStaticLang();
+      renderWallet();
+      renderProfile();
+      loadDepositHistory();
+      renderLogros();
+      startTipRotation();
+      const sn = document.getElementById('nearest-sep');
+      const su = document.getElementById('nearest-unit');
+      if (sn) sn.textContent = currentLang === 'es' ? ' — a ' : ' — kaymanta ';
+      if (su) su.textContent = ' m';
+    }
+    let tipInterval;
+    function startTipRotation() {
+      const el = document.getElementById('tip-track');
+      if (!el) return;
+      clearInterval(tipInterval);
+      const tips = TIPS[currentLang] || TIPS.es;
+      const pick = () => { el.textContent = tips[Math.floor(Math.random() * tips.length)]; };
+      pick();
+      tipInterval = setInterval(pick, 25000);
+    }
+
+    /* ============================================================
+       TOAST
+       ============================================================ */
+    function showToast(msg, type) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast visible' + (type ? ' ' + type : '');
+      clearTimeout(t._hide);
+      t._hide = setTimeout(() => t.classList.remove('visible'), 3000);
+    }
+
+    /* ============================================================
+       SOUNDS (Web Audio API — tonos generados, sin archivos)
+       ============================================================ */
+    function playSound(type) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+
+        if (type === 'success') {
+          const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = 523;
+          const g1 = ctx.createGain(); g1.gain.setValueAtTime(0.3, now); g1.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          o1.connect(g1); g1.connect(ctx.destination); o1.start(now); o1.stop(now + 0.3);
+          const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 659;
+          const g2 = ctx.createGain(); g2.gain.setValueAtTime(0.3, now + 0.15); g2.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          o2.connect(g2); g2.connect(ctx.destination); o2.start(now + 0.15); o2.stop(now + 0.45);
+        } else if (type === 'deposit') {
+          [523, 659, 784].forEach((freq, i) => {
+            const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+            const g = ctx.createGain(); const t = now + i * 0.12;
+            g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+            o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.25);
+          });
+        } else if (type === 'error') {
+          const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 200;
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.2, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+          o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + 0.4);
+        } else if (type === 'coin') {
+          const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 880;
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.25, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+          o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + 0.5);
+        } else if (type === 'click') {
+          const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 1000;
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.15, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + 0.08);
+        } else if (type === 'achievement') {
+          [523, 659, 784, 1047].forEach((freq, i) => {
+            const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+            const g = ctx.createGain(); const t = now + i * 0.1;
+            g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+            o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.35);
+          });
+        }
+        setTimeout(() => ctx.close(), 800);
+      } catch (_) { /* audio not supported, ignore */ }
+    }
+
+    /* ============================================================
+       AUTH TABS
+       ============================================================ */
+    document.querySelectorAll('.auth-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const target = tab.dataset.tab;
+        document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
+        document.getElementById('form-' + target).classList.add('active');
+        document.getElementById('login-error').style.display = 'none';
+        document.getElementById('reg-error').style.display = 'none';
+        document.getElementById('reg-success').style.display = 'none';
+      });
+    });
+
+    /* ============================================================
+       REGISTER
+       ============================================================ */
+    document.getElementById('reg-btn').addEventListener('click', async () => {
+      const email = document.getElementById('reg-email').value.trim();
+      const password = document.getElementById('reg-password').value;
+      const nombre = document.getElementById('reg-nombre').value.trim();
+      const rol = document.getElementById('reg-rol').value;
+      const errEl = document.getElementById('reg-error');
+      const successEl = document.getElementById('reg-success');
+      errEl.style.display = 'none';
+      successEl.style.display = 'none';
+
+      if (!email || !password || !nombre || !rol) {
+        playSound('error');
+        errEl.textContent = t('register.error.required');
+        errEl.style.display = 'block';
+        return;
+      }
+      if (password.length < 6) {
+        playSound('error');
+        errEl.textContent = t('register.error.password');
+        errEl.style.display = 'block';
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        playSound('error');
+        errEl.textContent = t('register.error.email');
+        errEl.style.display = 'block';
+        return;
+      }
+
+      try {
+        await apiPost('usuarios', {
+          email,
+          password_hash: djb2(password),
+          nombre_completo: nombre,
+          rol,
+          puntos_acumulados: 0,
+          saldo_yape_simulado: 0
+        });
+
+        successEl.style.display = 'block';
+        playSound('success');
+        document.getElementById('reg-email').value = '';
+        document.getElementById('reg-password').value = '';
+        document.getElementById('reg-nombre').value = '';
+        document.getElementById('reg-rol').value = '';
+        setTimeout(() => {
+          document.querySelector('.auth-tab[data-tab="login"]').click();
+        }, 1200);
+      } catch (e) {
+        playSound('error');
+        errEl.textContent = e.status === 409 ? t('register.error.duplicate') : t('register.error.generic');
+        errEl.style.display = 'block';
+      }
+    });
+
+    /* ============================================================
+       LOGIN
+       ============================================================ */
+    document.getElementById('login-btn').addEventListener('click', async () => {
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const errEl = document.getElementById('login-error');
+      errEl.style.display = 'none';
+
+      if (!email || !password) {
+        errEl.textContent = t('login.error.required');
+        errEl.style.display = 'block';
+        return;
+      }
+
+      try {
+        const users = await apiGet('usuarios', 'email=eq.' + encodeURIComponent(email) + '&select=*');
+        const data = users[0] || null;
+
+        if (!data) {
+          playSound('error');
+          errEl.textContent = t('login.error.invalid');
+          errEl.style.display = 'block';
+          return;
+        }
+
+        if (data.password_hash !== djb2(password)) {
+          playSound('error');
+          errEl.textContent = t('login.error.invalid');
+          errEl.style.display = 'block';
+          return;
+        }
+
+        currentUser = data;
+        playSound('success');
+        enterApp();
+      } catch (e) {
+        playSound('error');
+        errEl.textContent = t('login.error.connection');
+        errEl.style.display = 'block';
+      }
+    });
+
+    /* ============================================================
+       LOGOUT
+       ============================================================ */
+    document.getElementById('btn-logout').addEventListener('click', () => {
+      currentUser = null;
+      selectedTacho = null;
+      tachosData = [];
+      if (map) { map.remove(); map = null; }
+      mapMarkers = [];
+      userLocationMarker = null;
+      document.getElementById('app-screen').classList.remove('active');
+      document.getElementById('auth-screen').classList.add('active');
+      document.getElementById('login-email').value = '';
+      document.getElementById('login-password').value = '';
+      document.getElementById('login-error').style.display = 'none';
+    });
+
+    /* ============================================================
+       ENTER APP
+       ============================================================ */
+    async function enterApp() {
+      document.getElementById('auth-screen').classList.remove('active');
+      document.getElementById('app-screen').classList.add('active');
+
+      document.getElementById('user-name').textContent = currentUser.nombre_completo;
+      document.getElementById('user-role').textContent = currentUser.rol;
+
+      applyStaticLang();
+      const lb = document.getElementById('app-lang-btn');
+      if (lb) lb.textContent = t('btn.lang');
+      renderWallet();
+      renderProfile();
+      checkAchievements(false);
+      initMap();
+      startTipRotation();
+      await loadTachos();
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          pos => {
+            userLatLng = [pos.coords.latitude, pos.coords.longitude];
+            addUserMarker(userLatLng[0], userLatLng[1]);
+            findNearestTacho();
+          },
+          () => {},
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      }
+    }
+
+    /* ============================================================
+       MAP
+       ============================================================ */
+    function initMap() {
+      if (map) { map.remove(); map = null; }
+      mapMarkers = [];
+      map = L.map('map', { center: [MARKET_LAT, MARKET_LNG], zoom: 17, zoomControl: true });
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://openstreetmap.org">OSM</a>', maxZoom: 19
+      }).addTo(map);
+      setTimeout(() => map.invalidateSize(), 300);
+    }
+
+    function createTachoIcon(index, isClosest) {
+      const bg = isClosest ? '#f59e0b' : '#16a34a';
+      return L.divIcon({
+        className: isClosest ? 'marker-closest' : '',
+        html: `<div style="background:${bg};color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);">${index}</div>`,
+        iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -17]
+      });
+    }
+
+    async function loadTachos() {
+      try {
+        const data = await apiGet('tachos', 'select=*&order=id');
+        tachosData = data;
+
+        data.forEach((tacho, idx) => {
+          const icon = createTachoIcon(idx + 1, false);
+          const marker = L.marker([tacho.latitud, tacho.longitud], { icon })
+            .addTo(map)
+            .on('click', () => selectTachoUI(tacho));
+
+          marker.bindPopup(`
+            <div class="popup-content">
+              <h4>${tacho.nombre_tacho}</h4>
+              <div class="popup-row"><span>Orgánico</span><span>${tacho.volumen_organico}L</span></div>
+              <div class="popup-row"><span>Plástico</span><span>${tacho.volumen_plastico}L</span></div>
+              <div class="popup-row"><span>Cartón</span><span>${tacho.volumen_carton}L</span></div>
+            </div>`);
+
+          mapMarkers.push({ marker, tacho, idx });
+        });
+      } catch (e) {
+        showToast(t('toast.tachos.error'), 'error');
+      }
+    }
+
+    function addUserMarker(lat, lng) {
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="background:#3b82f6;color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);"></div>`,
+        iconSize: [24, 24], iconAnchor: [12, 12]
+      });
+      if (userLocationMarker) {
+        userLocationMarker.setLatLng([lat, lng]);
+      } else {
+        userLocationMarker = L.marker([lat, lng], { icon }).addTo(map);
+      }
+      const bounds = L.latLngBounds([MARKET_LAT, MARKET_LNG], [lat, lng]);
+      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 17 });
+    }
+
+    function haversine(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLng = (lng2 - lng1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function findNearestTacho() {
+      if (!userLatLng || tachosData.length === 0) return;
+      let minDist = Infinity, nearest = null, nearestIdx = -1;
+      tachosData.forEach((tacho, idx) => {
+        const d = haversine(userLatLng[0], userLatLng[1], tacho.latitud, tacho.longitud);
+        if (d < minDist) { minDist = d; nearest = tacho; nearestIdx = idx; }
+      });
+      if (!nearest) return;
+
+      document.getElementById('nearest-name').textContent = nearest.nombre_tacho;
+      document.getElementById('nearest-dist').textContent = Math.round(minDist);
+      document.getElementById('nearest-sep').textContent = ' — a ';
+      document.getElementById('nearest-unit').textContent = ' m';
+      document.getElementById('nearest-badge').style.display = 'block';
+
+      mapMarkers.forEach((m, i) => {
+        const isClosest = (i === nearestIdx);
+        const bg = isClosest ? '#f59e0b' : '#16a34a';
+        m.marker.setIcon(createTachoIcon(i + 1, isClosest));
+      });
+    }
+
+    /* ============================================================
+       SELECT TACHO UI
+       ============================================================ */
+    function selectTachoUI(tacho) {
+      selectedTacho = tacho;
+      document.getElementById('tacho-name').textContent = tacho.nombre_tacho;
+      document.getElementById('tacho-sub').textContent = 'Lat: ' + tacho.latitud + ', Lng: ' + tacho.longitud;
+
+      document.getElementById('bar-organico').style.width = Math.min(100, (tacho.volumen_organico / MAX_VOLUME) * 100) + '%';
+      document.getElementById('bar-plastico').style.width = Math.min(100, (tacho.volumen_plastico / MAX_VOLUME) * 100) + '%';
+      document.getElementById('bar-carton').style.width = Math.min(100, (tacho.volumen_carton / MAX_VOLUME) * 100) + '%';
+      document.getElementById('val-organico').textContent = tacho.volumen_organico + 'L';
+      document.getElementById('val-plastico').textContent = tacho.volumen_plastico + 'L';
+      document.getElementById('val-carton').textContent = tacho.volumen_carton + 'L';
+
+      const distRow = document.getElementById('dist-row');
+      if (userLatLng) {
+        document.getElementById('tacho-dist').textContent = Math.round(
+          haversine(userLatLng[0], userLatLng[1], tacho.latitud, tacho.longitud)
+        );
+        distRow.style.display = 'flex';
+      } else {
+        distRow.style.display = 'none';
+      }
+
+      document.getElementById('tacho-info').classList.add('visible');
+      document.getElementById('no-tacho-msg').style.display = 'none';
+      document.getElementById('deposit-fields').style.display = 'block';
+      document.querySelector('.bottom-tab[data-tab="deposit"]').click();
+    }
+
+    /* ============================================================
+       BOTTOM TABS
+       ============================================================ */
+    document.querySelectorAll('.bottom-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.bottom-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const target = tab.dataset.tab;
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        document.getElementById('panel-' + target).classList.add('active');
+      });
+    });
+
+    /* ============================================================
+       WALLET
+       ============================================================ */
+    function renderWallet() {
+      const panel = document.getElementById('panel-wallet');
+      const isVendedor = currentUser.rol === 'Vendedor del Mercado';
+
+      if (isVendedor) {
+        panel.innerHTML = `
+          <div class="wallet-header">
+            <div class="wallet-amount soles">${(currentUser.saldo_yape_simulado || 0).toFixed(2)}</div>
+            <div class="wallet-label">${t('wallet.balance')}</div>
+          </div>
+          <div class="retiro-section">
+            <button class="btn-gold" id="btn-retirar" ${(currentUser.saldo_yape_simulado || 0) <= 0 ? 'disabled' : ''}>
+              ${t('wallet.withdraw')}
+            </button>
+          </div>`;
+        document.getElementById('btn-retirar')?.addEventListener('click', retirarYape);
+      } else {
+        const pts = currentUser.puntos_acumulados || 0;
+        const cupones = [
+          { valor: 2.00, costo: 50, label: 'S/ 2.00' },
+          { valor: 5.00, costo: 100, label: 'S/ 5.00' },
+          { valor: 10.00, costo: 180, label: 'S/ 10.00' }
+        ];
+        panel.innerHTML = `
+          <div class="wallet-header">
+            <div class="wallet-amount">${pts}</div>
+            <div class="wallet-label">${t('wallet.points')}</div>
+          </div>
+          <div class="wallet-cupones">${cupones.map(c => `
+            <div class="cupon-card">
+              <div class="cupon-info">
+                <span class="cupon-valor">${c.label}</span>
+                <span class="cupon-costo">${c.costo} pts</span>
+              </div>
+              <button class="cupon-btn" data-valor="${c.valor}" data-costo="${c.costo}" ${pts < c.costo ? 'disabled' : ''}>
+                Canjear
+              </button>
+            </div>`).join('')}</div>`;
+        panel.querySelectorAll('.cupon-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            canjearCupon(parseFloat(btn.dataset.valor), parseInt(btn.dataset.costo));
+          });
+        });
+      }
+    }
+
+    async function retirarYape() {
+      if (!currentUser || (currentUser.saldo_yape_simulado || 0) <= 0) return;
+      const monto = currentUser.saldo_yape_simulado;
+      try {
+        await apiPatch('usuarios', { saldo_yape_simulado: 0 }, 'id', currentUser.id);
+        currentUser.saldo_yape_simulado = 0;
+        renderWallet();
+        playSound('coin');
+        showToast(t('toast.retiro', monto.toFixed(2)), 'success');
+      } catch (e) {
+        playSound('error');
+        showToast(t('toast.retiro.error'), 'error');
+      }
+    }
+
+    async function canjearCupon(valorSoles, costoPuntos) {
+      if (!currentUser) return;
+      if ((currentUser.puntos_acumulados || 0) < costoPuntos) {
+        showToast(t('toast.points.insufficient'), 'error');
+        return;
+      }
+
+      try {
+        const newPts = (currentUser.puntos_acumulados || 0) - costoPuntos;
+        await apiPatch('usuarios', { puntos_acumulados: newPts }, 'id', currentUser.id);
+        currentUser.puntos_acumulados = newPts;
+
+        const cupon = await apiPost('cupones', {
+          usuario_id: currentUser.id,
+          valor_soles: valorSoles,
+          costo_puntos: costoPuntos
+        });
+
+        renderWallet();
+
+        const qrData = 'ECV-' + cupon.id + '-S/' + valorSoles.toFixed(2);
+        const qrContainer = document.getElementById('qrcode');
+        qrContainer.innerHTML = '';
+        const qrCanvas = document.createElement('canvas');
+        try {
+          await QRCode.toCanvas(qrCanvas, qrData, { width: 180, margin: 2, color: { dark: '#16a34a', light: '#ffffff' } });
+          qrContainer.appendChild(qrCanvas);
+        } catch (qrErr) {
+          qrContainer.textContent = 'Código: ' + qrData;
+        }
+        document.getElementById('qr-info').textContent = 'Cupón S/ ' + valorSoles.toFixed(2) + ' — Código: ' + qrData;
+        document.getElementById('qr-overlay').classList.add('visible');
+        playSound('coin');
+
+      } catch (e) {
+        playSound('error');
+        showToast(t('toast.canjear.error'), 'error');
+      }
+    }
+
+    /* ============================================================
+       ACHIEVEMENTS / LOGROS
+       ============================================================ */
+    async function checkAchievements(showNotification) {
+      try {
+        const configs = await apiGet('logros_config', 'select=*');
+        if (!configs || configs.length === 0) return;
+
+        const unlockedRes = await apiGet('logros_desbloqueados', 'usuario_id=eq.' + currentUser.id + '&select=clave');
+        const unlockedSet = new Set((unlockedRes || []).map(r => r.clave));
+
+        const deposits = await apiGet('depositos', 'usuario_id=eq.' + currentUser.id + '&select=tipo_residuo,peso_kilos');
+        const totalDepos = (deposits || []).length;
+        let totalKg = 0;
+        const tiposSet = new Set();
+        (deposits || []).forEach(d => {
+          totalKg += d.peso_kilos || 0;
+          if (d.tipo_residuo) tiposSet.add(d.tipo_residuo);
+        });
+
+        const newlyUnlocked = [];
+
+        for (const cfg of configs) {
+          if (unlockedSet.has(cfg.clave)) continue;
+          let earned = false;
+          if (cfg.depositos_requeridos && totalDepos >= cfg.depositos_requeridos) earned = true;
+          if (cfg.kg_requeridos && totalKg >= cfg.kg_requeridos) earned = true;
+          if (cfg.tipos_requeridos && tiposSet.size >= cfg.tipos_requeridos) earned = true;
+          if (earned) {
+            try {
+              await apiPost('logros_desbloqueados', { usuario_id: currentUser.id, clave: cfg.clave });
+              newlyUnlocked.push(cfg);
+            } catch (_) { }
+          }
+        }
+
+        if (newlyUnlocked.length > 0 && showNotification) {
+          showAchievementModal(newlyUnlocked[0]);
+        }
+
+        renderLogros();
+      } catch (_) { }
+    }
+
+    function renderLogros() {
+      const list = document.getElementById('logros-list');
+      if (!list) return;
+      apiGet('logros_config', 'select=*').then(configs => {
+        if (!configs) return;
+        apiGet('logros_desbloqueados', 'usuario_id=eq.' + currentUser.id + '&select=clave').then(unlockedRes => {
+          const unlockedSet = new Set((unlockedRes || []).map(r => r.clave));
+          const total = configs.length;
+          const earned = configs.filter(c => unlockedSet.has(c.clave)).length;
+          const headerEl = document.getElementById('logros-counter');
+          if (headerEl) headerEl.textContent = earned + '/' + total;
+
+          list.innerHTML = configs.map(c => {
+            const unlocked = unlockedSet.has(c.clave);
+            return `<div class="logro-item ${unlocked ? 'desbloqueado' : 'bloqueado'}">
+              <div class="logro-dot"></div>
+              <span>${c.nombre}</span>
+              <span class="logro-check">${unlocked ? t('logros.check.ok') : t('logros.check.no')}</span>
+            </div>`;
+          }).join('');
+        }).catch(() => {});
+      }).catch(() => {});
+    }
+
+    function showAchievementModal(logro) {
+      document.getElementById('ach-title').textContent = t('achievement.title');
+      document.getElementById('ach-sub').textContent = logro.nombre;
+      document.getElementById('ach-desc').textContent = logro.descripcion;
+      document.getElementById('achievement-overlay').classList.add('visible');
+      playSound('achievement');
+    }
+
+    async function loadRanking() {
+      const body = document.getElementById('ranking-body');
+      if (!body) return;
+      try {
+        const data = await apiGet('depositos', 'select=usuario_id,peso_kilos,created_at&created_at=gte.' + new Date(Date.now() - 7 * 86400000).toISOString());
+        if (!data || data.length === 0) {
+          body.innerHTML = '<div class="ranking-empty">' + t('ranking.empty') + '</div>';
+          return;
+        }
+        const agg = {};
+        data.forEach(d => {
+          const uid = d.usuario_id;
+          if (!agg[uid]) agg[uid] = 0;
+          agg[uid] += d.peso_kilos || 0;
+        });
+        const userIds = Object.keys(agg).map(Number);
+        const users = await apiGet('usuarios', 'id=in.(' + userIds.join(',') + ')&select=id,nombre_completo');
+        const userMap = {};
+        (users || []).forEach(u => userMap[u.id] = u.nombre_completo);
+
+        const sorted = Object.entries(agg)
+          .map(([uid, kg]) => ({ uid: Number(uid), kg, name: userMap[Number(uid)] || t('ranking.me') }))
+          .sort((a, b) => b.kg - a.kg)
+          .slice(0, 10);
+
+        body.innerHTML = `<table class="ranking-table">
+          <thead><tr><th>${t('ranking.col.pos')}</th><th>${t('ranking.col.name')}</th><th>${t('ranking.col.kg')}</th></tr></thead>
+          <tbody>${sorted.map((item, i) => {
+            const posClass = i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : '';
+            const isMe = item.uid === currentUser.id;
+            return `<tr class="${isMe ? 'is-me' : ''}">
+              <td><span class="ranking-pos ${posClass}">${i + 1}</span></td>
+              <td>${item.name}</td>
+              <td>${item.kg.toFixed(1)}</td>
+            </tr>`;
+          }).join('')}</tbody></table>`;
+      } catch (_) {
+        body.innerHTML = '<div class="ranking-empty">' + t('ranking.error') + '</div>';
+      }
+    }
+
+    /* ============================================================
+       PROFILE / PERFIL
+       ============================================================ */
+    function renderProfile() {
+      const panel = document.getElementById('panel-profile');
+      const u = currentUser;
+      const isVen = u.rol === 'Vendedor del Mercado';
+      const initial = (u.nombre_completo || 'U').charAt(0).toUpperCase();
+      const balance = isVen ? (u.saldo_yape_simulado || 0).toFixed(2) : (u.puntos_acumulados || 0);
+      const balanceLabel = isVen ? t('profile.balance') : t('profile.points');
+
+      panel.innerHTML = `
+        <div class="profile-header">
+          <div class="profile-avatar">${initial}</div>
+          <div class="profile-data">
+            <h2>${u.nombre_completo}</h2>
+            <p>${u.email}</p>
+            <p style="color:#16a34a;font-weight:500;">${u.rol}</p>
+          </div>
+        </div>
+        <div class="profile-balance">
+          <div class="amount">${isVen ? 'S/ ' + balance : balance}</div>
+          <div class="label">${balanceLabel}</div>
+        </div>
+        <div class="impact-box" id="impact-box" style="${isVen ? 'display:none;' : ''}">
+          <div class="impact-amount" id="impact-amount">0 kg CO₂</div>
+          <div class="impact-label">${t('impact.label')}</div>
+          <div class="impact-sub" id="impact-sub">0</div>
+        </div>
+        <div class="logros-section" id="logros-section" style="${isVen ? 'display:none;' : ''}">
+          <div class="logros-header">
+            <h3>${t('logros.title')}</h3>
+            <span id="logros-counter">...</span>
+          </div>
+          <div class="logros-grid" id="logros-list">
+            <div style="text-align:center;color:#94a3b8;font-size:13px;">${t('logros.loading')}</div>
+          </div>
+          <button class="btn-sm btn-secondary" id="btn-ranking" style="margin-top:10px;width:100%;">${t('profile.ranking')}</button>
+        </div>
+        <div class="profile-actions">
+          <button class="btn-primary" id="btn-edit-profile">${t('profile.edit')}</button>
+          <button class="btn-secondary" id="btn-share-app">${t('profile.share')}</button>
+        </div>
+        <div class="historial-title">${t('profile.history')}</div>
+        <div class="historial-list" id="historial-list">
+          <div class="historial-empty">${t('logros.loading')}</div>
+        </div>`;
+
+      document.getElementById('btn-edit-profile').addEventListener('click', openEditProfile);
+      document.getElementById('btn-share-app').addEventListener('click', shareApp);
+      document.getElementById('btn-ranking')?.addEventListener('click', () => {
+        document.getElementById('ranking-overlay').classList.add('visible');
+        loadRanking();
+      });
+      renderLogros();
+      loadDepositHistory();
+    }
+
+    async function loadDepositHistory() {
+      const list = document.getElementById('historial-list');
+      if (!list) return;
+      try {
+        const data = await apiGet('depositos', 'usuario_id=eq.' + currentUser.id + '&select=*&order=created_at.desc');
+
+        const factorCO2 = { 'Orgánico': 0.50, 'Plástico': 2.00, 'Cartón': 0.85 };
+        let totalCO2 = 0;
+        if (data && data.length > 0) {
+          data.forEach(d => { totalCO2 += (d.peso_kilos || 0) * (factorCO2[d.tipo_residuo] || 0); });
+        }
+        const impactEl = document.getElementById('impact-amount');
+        const subEl = document.getElementById('impact-sub');
+        if (impactEl) {
+          impactEl.textContent = totalCO2.toFixed(2) + ' kg CO\u2082';
+          if (subEl) subEl.textContent = t('impact.sub', (totalCO2 / 0.2).toFixed(0));
+        }
+
+        if (!data || data.length === 0) {
+          list.innerHTML = '<div class="historial-empty">' + t('profile.history.empty') + '</div>';
+          return;
+        }
+        list.innerHTML = data.map(d => {
+          const date = d.created_at ? new Date(d.created_at).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }) : '—';
+          return `<div class="historial-item">
+            <div class="h-left">
+              <span>${d.tipo_residuo} — ${d.peso_kilos} kg</span>
+              <span>${date}</span>
+            </div>
+            <div class="h-right">${d.recompensa_otorgada || '—'}</div>
+          </div>`;
+        }).join('');
+      } catch (e) {
+        if (list) list.innerHTML = '<div class="historial-empty">' + t('profile.history.error') + '</div>';
+      }
+    }
+
+    function openEditProfile() {
+      const u = currentUser;
+      document.getElementById('edit-nombre').value = u.nombre_completo || '';
+      document.getElementById('edit-email').value = u.email || '';
+      document.getElementById('edit-password').value = '';
+      document.getElementById('edit-modal').classList.add('visible');
+    }
+
+    document.getElementById('edit-cancel').addEventListener('click', () => {
+      document.getElementById('edit-modal').classList.remove('visible');
+    });
+    document.getElementById('edit-modal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) document.getElementById('edit-modal').classList.remove('visible');
+    });
+
+    document.getElementById('edit-save').addEventListener('click', async () => {
+      const nombre = document.getElementById('edit-nombre').value.trim();
+      const email = document.getElementById('edit-email').value.trim();
+      const password = document.getElementById('edit-password').value;
+      const modal = document.getElementById('edit-modal');
+
+      if (!nombre || !email) {
+        playSound('error');
+        showToast(t('toast.edit.required'), 'error');
+        return;
+      }
+
+      try {
+        const updates = { nombre_completo: nombre, email };
+        if (password.length >= 6) updates.password_hash = djb2(password);
+
+        await apiPatch('usuarios', updates, 'id', currentUser.id);
+        Object.assign(currentUser, updates);
+        modal.classList.remove('visible');
+
+        document.getElementById('user-name').textContent = currentUser.nombre_completo;
+        renderProfile();
+        renderWallet();
+        playSound('success');
+        showToast(t('toast.edit.success'), 'success');
+      } catch (e) {
+        if (e.status === 409) {
+          showToast(t('toast.edit.duplicate'), 'error');
+        } else {
+          playSound('error');
+          showToast(t('toast.edit.error'), 'error');
+        }
+      }
+    });
+
+    function shareApp() {
+      const text = t('share.text');
+      const url = window.location.href;
+      if (navigator.share) {
+        navigator.share({ title: 'EcoVinocanchón', text, url }).catch(() => {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(text + ' ' + url).then(() => {
+          showToast(t('toast.share.clipboard'), 'success');
+        }).catch(() => {});
+      } else {
+        showToast(t('toast.share.fallback'), 'success');
+      }
+    }
+
+    document.getElementById('auth-lang-btn').addEventListener('click', toggleLang);
+    document.getElementById('app-lang-btn').addEventListener('click', toggleLang);
+
+    document.getElementById('qr-close').addEventListener('click', () => {
+      document.getElementById('qr-overlay').classList.remove('visible');
+    });
+    document.getElementById('qr-overlay').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        document.getElementById('qr-overlay').classList.remove('visible');
+      }
+    });
+
+    document.getElementById('ach-continue').addEventListener('click', () => {
+      document.getElementById('achievement-overlay').classList.remove('visible');
+    });
+    document.getElementById('achievement-overlay').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) document.getElementById('achievement-overlay').classList.remove('visible');
+    });
+
+    document.getElementById('ranking-close').addEventListener('click', () => {
+      document.getElementById('ranking-overlay').classList.remove('visible');
+    });
+    document.getElementById('ranking-overlay').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) document.getElementById('ranking-overlay').classList.remove('visible');
+    });
+
+    /* ============================================================
+       KEYBOARD SUPPORT
+       ============================================================ */
+    document.getElementById('login-password').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('login-btn').click();
+    });
+    document.getElementById('reg-password').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('reg-btn').click();
+    });
+
+    /* ============================================================
+       DEPOSIT
+       ============================================================ */
+    document.getElementById('btn-depositar').addEventListener('click', async () => {
+      if (!selectedTacho) {
+        showToast(t('toast.no.tacho'), 'error');
+        return;
+      }
+
+      const tipo = document.getElementById('deposit-tipo').value;
+      const peso = parseFloat(document.getElementById('deposit-peso').value);
+
+      if (!tipo) { showToast(t('toast.no.type'), 'error'); return; }
+      if (!peso || peso <= 0) { showToast(t('toast.no.weight'), 'error'); return; }
+
+      const modal = document.getElementById('loading-modal');
+      const msgEl = document.getElementById('loading-msg');
+      modal.classList.add('visible');
+
+      const messages = [t('loading.phase1'), t('loading.phase2'), t('loading.phase3')];
+      let msgIdx = 0;
+      msgEl.textContent = messages[0];
+      const msgInterval = setInterval(() => {
+        msgIdx++;
+        if (msgIdx < messages.length) msgEl.textContent = messages[msgIdx];
+      }, 1000);
+
+      await new Promise(r => setTimeout(r, 3000));
+      clearInterval(msgInterval);
+
+      const isVendedor = currentUser.rol === 'Vendedor del Mercado';
+      const reward = isVendedor ? peso * 0.20 : peso * 10;
+      const updateField = isVendedor ? 'saldo_yape_simulado' : 'puntos_acumulados';
+      const rewardLabel = isVendedor ? 'S/ ' + reward.toFixed(2) : reward + ' pts';
+      const volMap = { 'Orgánico': 'volumen_organico', 'Plástico': 'volumen_plastico', 'Cartón': 'volumen_carton' };
+      const volField = volMap[tipo];
+
+      try {
+        const newVal = (currentUser[updateField] || 0) + reward;
+        await apiPatch('usuarios', { [updateField]: newVal }, 'id', currentUser.id);
+        currentUser[updateField] = newVal;
+
+        const newVol = (selectedTacho[volField] || 0) + Math.round(peso);
+        await apiPatch('tachos', { [volField]: newVol }, 'id', selectedTacho.id);
+        selectedTacho[volField] = newVol;
+
+        await apiPost('depositos', {
+          usuario_id: currentUser.id,
+          tacho_id: selectedTacho.id,
+          tipo_residuo: tipo,
+          peso_kilos: peso,
+          recompensa_otorgada: rewardLabel
+        });
+
+        const factorCO2 = { 'Orgánico': 0.50, 'Plástico': 2.00, 'Cartón': 0.85 };
+        const co2 = (peso * (factorCO2[tipo] || 0)).toFixed(2);
+        modal.classList.remove('visible');
+        playSound('deposit');
+        showToast(t('toast.deposit', rewardLabel, co2), 'success');
+        checkAchievements(true);
+
+        selectTachoUI(selectedTacho);
+        renderWallet();
+
+        mapMarkers.forEach(m => {
+          if (m.tacho.id === selectedTacho.id) {
+            m.marker.closePopup();
+            const html = `
+              <div class="popup-content">
+                <h4>${selectedTacho.nombre_tacho}</h4>
+                <div class="popup-row"><span>Orgánico</span><span>${selectedTacho.volumen_organico}L</span></div>
+                <div class="popup-row"><span>Plástico</span><span>${selectedTacho.volumen_plastico}L</span></div>
+                <div class="popup-row"><span>Cartón</span><span>${selectedTacho.volumen_carton}L</span></div>
+              </div>`;
+            m.marker.unbindPopup();
+            m.marker.bindPopup(html);
+          }
+        });
+
+        document.getElementById('deposit-tipo').value = '';
+        document.getElementById('deposit-peso').value = '';
+
+      } catch (e) {
+        modal.classList.remove('visible');
+        playSound('error');
+        showToast(t('toast.deposit.error'), 'error');
+      }
+    });
+
+    console.log('EcoVinocanchón cargado correctamente');
+  </script>
+</body>
+</html>
